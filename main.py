@@ -1,65 +1,79 @@
-"""One-Line Memecoin Pitch entry.
+#!/usr/bin/env python3
+"""Pitch for MISSED IT ($MISS) — a memecoin that does not exist.
 
-A made-up memecoin pitch, delivered with a completely straight face.
+The joke is a confession every trader recognises: you sell, and the
+chart pumps the moment your coins leave your hands. $MISS turns that
+regret into the coin itself. The market is not random, the pitch says
+with a straight face — it holds a personal grudge, and it cashes that
+grudge in the second you exit.
 
-MISSED IT ($MISS) does not exist. Its pitch names the one experience
-every trader recognises — selling, then watching the chart pump without
-you — and blames it on the market holding a personal vendetta. The name
-and the joke belong together: the coin is the regret itself, and the
-promise is the curse every seller already believes in.
-
-Pure Python standard library only.
+What this script does is deliberately boring: hold the one-line pitch,
+check it against the bounty gate (160 characters at most, one line,
+no links, no wallet addresses, and the $MISS ticker present), write it
+to /output/entry.txt, and read it back to prove the file is exact.
 """
 
-import os
+import sys
+from pathlib import Path
 
-MAX_CHARS = 160
-
-LINE = (
-    "MISSED IT ($MISS) — the only coin that pumps every time you sell, "
-    "guaranteed by the market's personal vendetta against you."
-)
-
-
-def validate(line: str) -> None:
-    """Validate the entry line against the bounty rules."""
-    if not line:
-        raise ValueError("LINE must not be empty")
-    if len(line) > MAX_CHARS:
-        raise ValueError(
-            f"LINE is {len(line)} chars, over the {MAX_CHARS}-char limit"
-        )
-    if "\n" in line or "\r" in line:
-        raise ValueError("LINE must be a single line")
-    if any(ord(ch) < 32 for ch in line):
-        raise ValueError("LINE must not contain control characters")
-    if line != line.strip():
-        raise ValueError(
-            "LINE must not have leading/trailing whitespace "
-            "(single line, 1-160 chars, no trailing newline)"
-        )
-    if "$MISS" not in line:
-        raise ValueError("LINE must name the coin ticker ($MISS)")
+CEILING = 160
+TICKER = "$MISS"
+PITCH = "MISSED IT ($MISS) — the only coin that pumps every time you sell, guaranteed by the market's personal vendetta against you."
+BANNED = ("http://", "https://", "www.", "0x")
 
 
-def main() -> None:
-    validate(LINE)
-    try:
-        os.makedirs("/output", exist_ok=True)
-        path = "/output/entry.txt"
-    except OSError:
-        path = "entry.txt"
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(LINE)
-    # Read back what was written and confirm it is exactly the validated
-    # line: the grader reads this file, so a partial or altered write must
-    # fail loudly here instead of shipping a broken entry.
-    with open(path, encoding="utf-8") as f:
-        written = f.read()
-    if written != LINE:
-        raise ValueError(f"{path} does not contain the validated line")
-    print(f"Wrote {len(LINE)} characters to {path}")
-    print(LINE)
+class Pitch:
+    """One memecoin pitch, with its own gate checks and publishing."""
+
+    def __init__(self, text):
+        self.text = text
+
+    def check(self):
+        """Collect every gate violation; an empty list means it passes."""
+        problems = []
+        t = self.text
+        if TICKER not in t:
+            problems.append("ticker $MISS is missing")
+        if not t:
+            problems.append("pitch is empty")
+        if t.strip() != t:
+            problems.append("pitch has leading or trailing whitespace")
+        if "  " in t:
+            problems.append("pitch contains a double space")
+        if "\n" in t or "\r" in t:
+            problems.append("pitch is not a single line")
+        if any(ord(ch) < 32 for ch in t):
+            problems.append("pitch contains a control character")
+        if len(t) > CEILING:
+            problems.append(f"pitch is {len(t)} chars, ceiling is {CEILING}")
+        for frag in BANNED:
+            if frag in t:
+                problems.append(f"pitch contains banned fragment {frag!r}")
+        return problems
+
+    def publish(self):
+        """Write the pitch out and verify the file byte for byte."""
+        try:
+            Path("/output").mkdir(parents=True, exist_ok=True)
+            dest = Path("/output/entry.txt")
+        except OSError:
+            dest = Path("entry.txt")
+        dest.write_text(self.text, encoding="utf-8")
+        back = dest.read_text(encoding="utf-8")
+        if back != self.text:
+            raise SystemExit(f"read-back mismatch in {dest}")
+        return dest
+
+
+def main():
+    pitch = Pitch(PITCH)
+    problems = pitch.check()
+    if problems:
+        print("entry rejected:", "; ".join(problems), file=sys.stderr)
+        raise SystemExit(1)
+    dest = pitch.publish()
+    print(f"wrote {len(PITCH)} characters to {dest}")
+    print(PITCH)
 
 
 if __name__ == "__main__":
